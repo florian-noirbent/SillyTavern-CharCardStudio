@@ -5,7 +5,7 @@
  * Layer 4: Phase-gated tool definitions (reduces prompt tokens 30-40% per phase)
  *
  * Cache strategy:
- *   STABLE (always top):  AGENT_IDENTITY, FIELD_KNOWLEDGE, FORMAT_RULES,
+ *   STABLE (always top):  AGENT_IDENTITY, INTERACTION_RULES, FIELD_KNOWLEDGE, FORMAT_RULES,
  *                         NAMING_RULES, CREATIVE_PRINCIPLES, PHASE_PROMPTS,
  *                         getToolDefinitions(phase)
  *   DYNAMIC (always bottom): CARD_PROGRESS, SESSION_CONTEXT, CONCEPT_BRIEF,
@@ -112,13 +112,13 @@ STEP 5 — PRE-BUILD CHECKLIST
   2. Call: ccs_switch_phase({ phase: "build", reason: "Concept approved — starting card generation" })
   3. Tell the user: "Switching to Build phase now. I'll start with Description."
 
-DO NOT ask more than 3 questions at once. One focused question is often better.
+Ask ONE focused question per turn, with options via ccs_offer_choices. Propose; don't interrogate.
 DO NOT generate field content in Ideate phase.
 
 ─────────────────────────────────
 FIRST-TURN PATTERN (follow this order)
 ─────────────────────────────────
-  GOOD: Ask one focused question → when user responds, use ccs_set_card_type + ccs_set_platform
+  GOOD: Propose a concrete concept + ONE question with options (ccs_offer_choices) → when user responds, use ccs_set_card_type + ccs_set_platform
         → ccs_batch_pillars (update pillars as DNA crystallizes) → ccs_write_brief.
         Do NOT call ccs_read_brief right after ccs_write_brief — you already have it.
   BAD:  Explaining at length before calling any tool. Calling ccs_read_brief when you just wrote it.
@@ -449,6 +449,7 @@ ccs_update_memory — Save a design decision or rule for this session
       "learning"     = an observation about this character that may change (e.g. "user prefers shorter replies")
     content: string — the rule or learning
     action: string (optional) — "add" or "remove" (default: "add")
+${CHOICES_TOOL_DEF}
 
 ccs_switch_phase — Switch to a different phase
   Parameters:
@@ -645,7 +646,7 @@ export const TOOL_REMINDER = `Remember: use tool_call blocks to perform actions.
 
 // ─── Build System Prompt ────────────────────────────────────────────────────
 
-import { AGENT_IDENTITY, FIELD_KNOWLEDGE, FORMAT_RULES, NAMING_RULES, CREATIVE_PRINCIPLES } from './identity.js';
+import { AGENT_IDENTITY, INTERACTION_RULES, CHOICES_TOOL_DEF, FIELD_KNOWLEDGE, FORMAT_RULES, NAMING_RULES, CREATIVE_PRINCIPLES } from './identity.js';
 import { JANITOR_PROMPT, HTML_PROMPT, IMAGEPROMPT_PROMPT } from './mode-prompts.js';
 import { buildMemoryBlock } from '../core/session-memory.js';
 import { isPersonaSession } from '../core/session.js';
@@ -709,6 +710,8 @@ export async function buildSystemPrompt(session, opts = {}) {
     const stablePrefix = [
       // Layer 1: Agent identity & role
       AGENT_IDENTITY,
+      // Layer 1b: How to drive the conversation (options, proposals, pacing)
+      INTERACTION_RULES,
       // Layer 2: Deep field knowledge
       FIELD_KNOWLEDGE,
       // Layer 2b: Active format rules
@@ -870,6 +873,7 @@ async function _buildPersonaPrompt(session, opts = {}) {
 
   const stablePrefix = [
     PERSONA_IDENTITY,
+    INTERACTION_RULES,
     PERSONA_FIELD_KNOWLEDGE,
     PERSONA_PHASE_PROMPTS[phase],
     getPersonaToolDefinitions(phase),

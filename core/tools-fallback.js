@@ -194,6 +194,11 @@ function _normalizeToolName(name) {
   const n = name.toLowerCase().trim();
 
   const MAP = {
+    // offer_choices variants (UI-only tool, see core/choices.js)
+    'ccs_offerchoices':            'ccs_offer_choices',
+    'ccs_offer_choice':            'ccs_offer_choices',
+    'ccs_choices':                 'ccs_offer_choices',
+    'offer_choices':               'ccs_offer_choices',
     // write_field variants
     'ccs_writefield':              'ccs_write_field',
     'ccs_write_fields':            'ccs_write_field',

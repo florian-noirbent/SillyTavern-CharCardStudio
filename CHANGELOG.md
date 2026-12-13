@@ -6,6 +6,16 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [5.4.0] — 2026-12-13
+
+### Added
+
+- **Answer choices** — the assistant can end a turn with one question and clickable options (`ccs_offer_choices` tool, `core/choices.js`, `ui/choices.js`). Clicking an option sends it as your reply; the pen icon puts it in the input box to edit first; questions with `allow_multiple` let you toggle several options and click **Send selected**. Only the latest message's options are active; older ones are dimmed with the picked option highlighted. Options are stored with the message, so this survives a reload, and they are included in the history sent to the model. Works in Character mode, Persona mode and the read-only modes. A short trailing numbered/lettered list after a question is also shown as buttons. Option text is model output and is never rendered as HTML.
+
+### Changed
+
+- **Prompts drive the build** — a new shared `INTERACTION_RULES` block (stable prompt prefix, Character and Persona modes) tells the agent to lead: short prose, a concrete default proposal when the request is vague, one focused question per turn with 3–5 setting-grounded options plus "surprise me" via `ccs_offer_choices`, only refer to options that were shown, settle a few topics per turn and draft early. The Ideate phase and persona interview instructions were updated to match.
+
 ## [5.3.0] — 2026-12-13
 
 ### Added

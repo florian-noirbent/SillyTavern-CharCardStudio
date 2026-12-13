@@ -12,6 +12,7 @@ import { cancelAllGenerations, isGenerating } from '../core/silent-generation.js
 import { applyDraftToCard, applyLoreDraft } from '../core/tools.js';
 import { markPillarDoneByField } from '../core/pillars.js';
 import { showToast } from './toast.js';
+import { buildChoicesElement, refreshChoicesState, handleChoiceClick } from './choices.js';
 
 // ─── State ───────────────────────────────────────────────────────────────────
 
@@ -215,6 +216,7 @@ export function renderMessages() {
         const el = _safeCreateMessageElement(msg);
         container.appendChild(el);
     });
+    refreshChoicesState(container, messages);
 
     _scrollToBottom();
 }
@@ -232,6 +234,7 @@ export function appendMessage(message) {
 
     const msgEl = _safeCreateMessageElement(message);
     container.appendChild(msgEl);
+    refreshChoicesState(container, getSession()?.messages || []);
     _scrollToBottom();
 }
 
@@ -336,6 +339,7 @@ function _createMessageElement(message) {
             </div>
             ${isUser ? '<div class="ccs-message-avatar ccs-message-avatar--user"><i class="fa-solid fa-user"></i></div>' : ''}
         </div>
+        <div class="ccs-message-choices-slot"></div>
         <div class="ccs-message-actions">
             ${isUser ? `<button class="ccs-msg-action" data-action="resend" data-id="${message.id}" title="Resend"><i class="fa-solid fa-paper-plane"></i></button>` : ''}
             ${!isSystem ? `<button class="ccs-msg-action" data-action="copy" data-id="${message.id}" title="Copy"><i class="fa-solid fa-copy"></i></button>` : ''}
@@ -343,6 +347,16 @@ function _createMessageElement(message) {
             <button class="ccs-msg-action ccs-msg-action--danger" data-action="delete" data-id="${message.id}" title="Delete"><i class="fa-solid fa-trash"></i></button>
         </div>
     `;
+
+    // Clickable answer options (built with textContent — model text is never HTML)
+    if (!isUser && !isSystem) {
+        const choicesEl = buildChoicesElement(message);
+        const slot = div.querySelector('.ccs-message-choices-slot');
+        if (choicesEl && slot) slot.replaceWith(choicesEl);
+        else slot?.remove();
+    } else {
+        div.querySelector('.ccs-message-choices-slot')?.remove();
+    }
 
     return div;
 }
@@ -929,6 +943,19 @@ export function bindChatEvents() {
                 if (action && draftId) await _handleDraftAction(action, draftId, draftBtn);
                 return;
             }
+
+            // Answer option buttons (ccs_offer_choices / numbered-list fallback)
+            if (handleChoiceClick(e, {
+                send: (text) => sendMessage(text),
+                edit: (text) => {
+                    const input = el('ccs_input');
+                    if (!input) return;
+                    input.value = text;
+                    input.dispatchEvent(new Event('input')); // auto-grow
+                    input.focus();
+                    input.setSelectionRange(text.length, text.length);
+                },
+            })) return;
 
             // Avatar prompt card actions
             const avatarBtn = e.target.closest('[data-avatar-action]');

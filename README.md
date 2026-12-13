@@ -1,7 +1,7 @@
 # 🎭 Character Card Studio
 
 > **An agentic AI-powered character card and lorebook authoring studio for SillyTavern.**  
-> v5.2.0 — Full-featured. Story-first. Tool-driven.
+> v5.4.0 — Full-featured. Story-first. Tool-driven.
 
 ---
 
@@ -457,6 +457,16 @@ The AI uses structured `<tool_call>` blocks to take actions. You see tool activi
 | `ccs_set_card_type` | Ideate | Record the detected card type |
 | `ccs_set_platform` | Ideate | Set target platform (ST / Janitor) |
 | `ccs_generate_avatar_prompt` | Build | Generate an SD/Flux image prompt |
+| `ccs_offer_choices` | All (also Persona and the other modes) | End the turn with one question and clickable answer buttons |
+
+### Answer Choices
+
+The assistant leads the conversation: when it needs a decision it proposes a default and ends its turn with **one question and 3–5 clickable options** (grounded in the brief and the selected lorebook, plus a "surprise me" option), shown as buttons under its message.
+
+- **Click** an option to send it as your reply. The **pen icon** next to an option puts its text in the input box so you can edit it before sending.
+- Some questions allow **several answers**: toggle the options you want, then click **Send selected**.
+- Only the latest message's options are active. Older ones are dimmed, and the option you picked stays highlighted, also after a reload (options are saved with the message).
+- If a model writes a short numbered list (`1.` / `A)`) at the end of a question instead of calling the tool, the list is turned into buttons too.
 
 ### Tool Fallback Parser
 
@@ -583,6 +593,7 @@ Persona mode helps you design the persona **you** play, and saves it into SillyT
 - **Interview:** two phases. **Ideate** covers name, appearance, personality, background, skills, voice and roleplay style, and relationships or hooks, tracked as topics in the Concept tab. **Build** writes the persona fields as drafts you Apply: name, description (the text SillyTavern injects into the prompt), and an optional title. Character-only fields and tools (first message, scenario, example dialogue, greetings, lorebook writing, audits) are not used.
 - **World context (optional):** in the **Persona** tab, pick a World Info book (for example your setting lorebook). The interviewer reads its entries so the persona fits that world. The book is only read: in Persona mode the Lore tab shows it read-only, without create, edit or graph actions.
 - **Save as Persona:** in the **Persona** tab, check the fields, optionally choose an avatar image (otherwise SillyTavern's default avatar is used), optionally tick **Switch to this persona after saving**, and click **Save as Persona**. A new persona is created with a new avatar file. If a persona with the same name already exists, or this draft was already saved, the Studio asks before creating another one or updating it.
+- **Answer choices:** the interviewer proposes a persona that fits your idea (and the selected world) and asks one question at a time with clickable options (see [Answer Choices](#answer-choices)).
 - **Start a new persona draft** (bottom of the Persona tab) starts over with an empty draft. If the current draft was never saved as a persona, it asks first and then deletes that draft (and its chat); drafts already saved as personas are kept.
 
 ---

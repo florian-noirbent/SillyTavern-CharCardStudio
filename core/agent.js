@@ -13,6 +13,7 @@ import { runCancellableGeneration, generateText } from './silent-generation.js';
 import { parseToolCalls, stripToolCallBlocks } from './tools-fallback.js';
 import { executeToolCall } from './tools.js';
 import { buildSystemPrompt, TOOL_REMINDER } from '../prompts/phase-instructions.js';
+import { CHOICES_TOOL, normalizeChoices, choicesToHistoryText } from './choices.js';
 
 const DEBUG = false;
 const log = (...args) => DEBUG && console.log(...args);
@@ -111,6 +112,7 @@ async function _agentLoop(userText, session, signal, callbacks) {
   let toolIterationCount = 0; // track how many tool-call rounds we've done
   const recentCallSigs = []; // GAP 8: stuck-loop detection — last N call signatures
   const toolsUsedThisTurn = []; // GAP 7: tool metadata for session message
+  let offeredChoices = null;    // ccs_offer_choices result (ends the turn)
 
   for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
@@ -192,10 +194,20 @@ async function _agentLoop(userText, session, signal, callbacks) {
       proseLength: prose.length,
     });
 
-    if (toolCalls.length === 0) {
-      // No tool calls — this is the final prose response
+    // ccs_offer_choices is UI-only: never executed as a tool. It ends the turn
+    // (after any other tools in the same response have run).
+    const choiceCall = toolCalls.find(c => c.name === CHOICES_TOOL);
+    const runCalls = toolCalls.filter(c => c.name !== CHOICES_TOOL);
+    if (choiceCall) {
+      const normalized = normalizeChoices(choiceCall.parameters);
+      if (normalized) offeredChoices = normalized;
+      else console.warn('[CCS] ccs_offer_choices ignored (needs at least 2 options):', choiceCall.parameters);
+    }
+
+    if (runCalls.length === 0) {
+      // No (other) tool calls — this is the final prose response
       log('[CCS] No tool calls — final prose response.');
-      finalResponseText = responseText;
+      finalResponseText = choiceCall ? prose : responseText;
       break;
     }
 
@@ -203,7 +215,7 @@ async function _agentLoop(userText, session, signal, callbacks) {
     messages.push({ role: 'assistant', content: responseText });
 
     const toolResultParts = [];
-    for (const call of toolCalls) {
+    for (const call of runCalls) {
       if (sessionChanged()) break; // never run tools against a different session
       log(`[CCS] Executing tool: ${call.name}`, JSON.stringify(call.parameters).substring(0, 200));
 
@@ -274,10 +286,18 @@ async function _agentLoop(userText, session, signal, callbacks) {
     if (prose.trim()) {
       finalResponseText = prose;
     }
+
+    // Choices were offered together with other tools: the tools have run,
+    // the user now answers — don't re-prompt.
+    if (choiceCall) break;
   }
 
   // Clean final response
-  const cleanResponse = stripToolCallBlocks(finalResponseText).trim();
+  let cleanResponse = stripToolCallBlocks(finalResponseText).trim();
+  // Choices with no prose: show the question as the message text.
+  if (!cleanResponse && offeredChoices) {
+    cleanResponse = offeredChoices.question || 'Pick one:';
+  }
   log('[CCS] Final response:', cleanResponse.length, 'chars, reasoning:', !!lastReasoning);
 
   if (cleanResponse && sessionChanged()) {
@@ -290,6 +310,7 @@ async function _agentLoop(userText, session, signal, callbacks) {
       meta.toolsUsed = [...new Set(toolsUsedThisTurn)]; // deduplicated
       meta.toolRounds = toolIterationCount;
     }
+    if (offeredChoices) meta.choices = offeredChoices;
 
     const assistantMsg = {
       role: 'assistant',
@@ -308,6 +329,12 @@ async function _agentLoop(userText, session, signal, callbacks) {
 }
 
 // ─── Message Assembly ───────────────────────────────────────────────────────
+
+/** History text for one message; assistant turns keep the options they offered. */
+function _historyContent(msg) {
+  if (msg.role !== 'user' && msg.meta?.choices) return msg.content + choicesToHistoryText(msg.meta.choices);
+  return msg.content;
+}
 
 function _buildMessageArray(systemPrompt, session) {
   const messages = [{ role: 'system', content: systemPrompt }];
@@ -331,14 +358,14 @@ function _buildMessageArray(systemPrompt, session) {
     const recent = history.slice(-KEEP_RECENT);
     for (const msg of recent) {
       const role = msg.role === 'user' ? 'user' : 'assistant';
-      messages.push({ role, content: msg.content });
+      messages.push({ role, content: _historyContent(msg) });
     }
   } else {
     // Normal: include all history up to MAX_HISTORY_MESSAGES
     const recent = history.slice(-MAX_HISTORY_MESSAGES);
     for (const msg of recent) {
       const role = msg.role === 'user' ? 'user' : 'assistant';
-      messages.push({ role, content: msg.content });
+      messages.push({ role, content: _historyContent(msg) });
     }
   }
 

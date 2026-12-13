@@ -5589,3 +5589,135 @@ html {
   color: var(--ccs-text-muted);
   margin: 0 0 8px;
 }
+
+/* ═══ Answer choices (ccs_offer_choices) ═════════════════════════════════════
+   Clickable options under an assistant message. Only --ccs-* variables, so
+   they follow the ST theme (dark or light) and the builtin palette. */
+.ccs-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 2px 40px;
+  max-width: calc(100% - 40px);
+}
+.ccs-choices-question {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ccs-text-primary);
+}
+.ccs-choices-hint {
+  font-size: 11px;
+  color: var(--ccs-text-muted);
+}
+.ccs-choices-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ccs-choice {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+.ccs-choice-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 10px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--ccs-text-primary);
+  background: var(--ccs-bg-secondary);
+  border: 1px solid var(--ccs-border-strong);
+  border-radius: var(--ccs-radius);
+  cursor: pointer;
+  transition: border-color var(--ccs-transition), background var(--ccs-transition);
+}
+.ccs-choice-btn:hover:not(:disabled),
+.ccs-choice-btn:focus-visible {
+  border-color: var(--ccs-accent);
+  background: var(--ccs-bg-tertiary);
+  outline: none;
+}
+.ccs-choice-num {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 50%;
+  color: var(--ccs-accent-hover);
+  background: var(--ccs-accent-glow);
+}
+.ccs-choice-label {
+  overflow-wrap: anywhere;
+}
+.ccs-choice-btn--selected {
+  border-color: var(--ccs-accent);
+  background: var(--ccs-accent-glow);
+}
+.ccs-choice-btn--selected .ccs-choice-num {
+  color: var(--ccs-on-accent, #fff);
+  background: var(--ccs-accent);
+}
+.ccs-choice-edit {
+  flex-shrink: 0;
+  width: 32px;
+  font-size: 12px;
+  color: var(--ccs-text-muted);
+  background: transparent;
+  border: 1px solid var(--ccs-border);
+  border-radius: var(--ccs-radius);
+  cursor: pointer;
+}
+.ccs-choice-edit:hover:not(:disabled) {
+  color: var(--ccs-text-primary);
+  border-color: var(--ccs-accent);
+}
+.ccs-choices-send {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ccs-on-accent, #fff);
+  background: var(--ccs-accent);
+  border: 1px solid var(--ccs-accent);
+  border-radius: var(--ccs-radius);
+  cursor: pointer;
+}
+.ccs-choices-send:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ccs-choices--inactive {
+  opacity: 0.55;
+}
+.ccs-choices--inactive .ccs-choice-btn,
+.ccs-choices--inactive .ccs-choice-edit {
+  cursor: default;
+}
+.ccs-choices--inactive .ccs-choice-edit,
+.ccs-choices--inactive .ccs-choices-send,
+.ccs-choices--inactive .ccs-choices-hint {
+  display: none;
+}
+.ccs-choice-btn--chosen {
+  border-color: var(--ccs-accent);
+  font-weight: 600;
+}
+.ccs-choices--inactive:has(.ccs-choice-btn--chosen) .ccs-choice-btn:not(.ccs-choice-btn--chosen) {
+  opacity: 0.6;
+}
+.ccs-mobile .ccs-choices {
+  margin-left: 0;
+  max-width: 100%;
+}

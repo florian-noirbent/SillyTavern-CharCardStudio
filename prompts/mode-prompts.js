@@ -8,6 +8,8 @@
  * These prompts replace the phase instructions for secondary modes.
  */
 
+import { CHOICES_TOOL_DEF } from './identity.js';
+
 // ─── Read-Only Tool Definitions ─────────────────────────────────────────────
 // Non-Studio modes can only read the card — no writes, no pillar updates.
 
@@ -26,7 +28,11 @@ TOOLS:
    Parameters:
      fields: array of strings — field names to read, or ["all"] for everything
 
-This is the only tool available in this mode. You CANNOT modify the card from here.
+2. ccs_offer_choices — when you need a decision from the user (e.g. which tier, which model, which field first),
+   end your turn with ONE question and 3-5 clickable options instead of asking an open question.
+${CHOICES_TOOL_DEF}
+
+You CANNOT modify the card from this mode.
 `;
 
 // ─── JanitorAI Conversion Mode (Section 7.3) ───────────────────────────────
