@@ -13,7 +13,7 @@ import { runCancellableGeneration, generateText } from './silent-generation.js';
 import { parseToolCalls, stripToolCallBlocks } from './tools-fallback.js';
 import { executeToolCall } from './tools.js';
 import { buildSystemPrompt, TOOL_REMINDER } from '../prompts/phase-instructions.js';
-import { CHOICES_TOOL, normalizeChoices, choicesToHistoryText } from './choices.js';
+import { CHOICES_TOOL, normalizeChoices, choicesToHistoryText, stripChoicesMarker } from './choices.js';
 
 const DEBUG = false;
 const log = (...args) => DEBUG && console.log(...args);
@@ -113,6 +113,7 @@ async function _agentLoop(userText, session, signal, callbacks) {
   const recentCallSigs = []; // GAP 8: stuck-loop detection — last N call signatures
   const toolsUsedThisTurn = []; // GAP 7: tool metadata for session message
   let offeredChoices = null;    // ccs_offer_choices result (ends the turn)
+  let fallbackQuestion = '';    // question of an invalid ccs_offer_choices call (last resort)
 
   for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
@@ -195,16 +196,31 @@ async function _agentLoop(userText, session, signal, callbacks) {
     });
 
     // ccs_offer_choices is UI-only: never executed as a tool. It ends the turn
-    // (after any other tools in the same response have run).
+    // (after any other tools in the same response have run without errors).
     const choiceCall = toolCalls.find(c => c.name === CHOICES_TOOL);
     const runCalls = toolCalls.filter(c => c.name !== CHOICES_TOOL);
+    let pendingChoices = null;
+    let choiceError = '';
     if (choiceCall) {
-      const normalized = normalizeChoices(choiceCall.parameters);
-      if (normalized) offeredChoices = normalized;
-      else console.warn('[CCS] ccs_offer_choices ignored (needs at least 2 options):', choiceCall.parameters);
+      pendingChoices = normalizeChoices(choiceCall.parameters);
+      if (!pendingChoices) {
+        console.warn('[CCS] Invalid ccs_offer_choices call:', choiceCall.parameters);
+        const q = choiceCall.parameters?.question;
+        if (typeof q === 'string' && q.trim()) fallbackQuestion = q.trim();
+        choiceError = 'Error: ccs_offer_choices needs "options": an array of at least 2 items like {"label": "...", "reply": "..."}. Nothing was shown to the user. Call it again with valid options.';
+      }
+    }
+
+    if (runCalls.length === 0 && choiceError) {
+      // Only an invalid choices call: tell the model and let it retry.
+      if (prose.trim()) finalResponseText = prose;
+      messages.push({ role: 'assistant', content: responseText });
+      messages.push({ role: 'user', content: `━━━ TOOL RESULTS ━━━\n[Tool: ${CHOICES_TOOL}]\n${choiceError}\n━━━ END RESULTS ━━━` });
+      continue;
     }
 
     if (runCalls.length === 0) {
+      if (pendingChoices) offeredChoices = pendingChoices;
       // No (other) tool calls — this is the final prose response
       log('[CCS] No tool calls — final prose response.');
       finalResponseText = choiceCall ? prose : responseText;
@@ -215,6 +231,7 @@ async function _agentLoop(userText, session, signal, callbacks) {
     messages.push({ role: 'assistant', content: responseText });
 
     const toolResultParts = [];
+    let anyToolError = false;
     for (const call of runCalls) {
       if (sessionChanged()) break; // never run tools against a different session
       log(`[CCS] Executing tool: ${call.name}`, JSON.stringify(call.parameters).substring(0, 200));
@@ -247,6 +264,7 @@ async function _agentLoop(userText, session, signal, callbacks) {
       if (clearToolStatus) clearToolStatus();
 
       toolResultParts.push(`[Tool: ${call.name}]\n${result}`);
+      if (/^\s*Error\b/i.test(result)) anyToolError = true;
 
       // Check abort after each tool execution
       if (signal.aborted) {
@@ -287,17 +305,30 @@ async function _agentLoop(userText, session, signal, callbacks) {
       finalResponseText = prose;
     }
 
-    // Choices were offered together with other tools: the tools have run,
-    // the user now answers — don't re-prompt.
-    if (choiceCall) break;
+    // Choices offered together with other tools: if every tool succeeded,
+    // the prose and choices stand and the user answers now. If a tool failed
+    // (or the choices were invalid), drop the choices and let the model see
+    // the results and offer again.
+    if (choiceCall) {
+      if (pendingChoices && !anyToolError) {
+        offeredChoices = pendingChoices;
+        break;
+      }
+      const note = choiceError
+        || 'Not shown to the user: a tool above failed. Fix or explain it, then offer choices again (call ccs_offer_choices alone, as your last step).';
+      messages[messages.length - 1].content += `\n\n[Tool: ${CHOICES_TOOL}]\n${note}`;
+      finalResponseText = ''; // the prose was written before the failure was known
+    }
   }
 
   // Clean final response
-  let cleanResponse = stripToolCallBlocks(finalResponseText).trim();
+  let cleanResponse = stripChoicesMarker(stripToolCallBlocks(finalResponseText)).trim();
   // Choices with no prose: show the question as the message text.
   if (!cleanResponse && offeredChoices) {
     cleanResponse = offeredChoices.question || 'Pick one:';
   }
+  // Last resort: an invalid choices call that was never fixed — show its question.
+  if (!cleanResponse && fallbackQuestion) cleanResponse = fallbackQuestion;
   log('[CCS] Final response:', cleanResponse.length, 'chars, reasoning:', !!lastReasoning);
 
   if (cleanResponse && sessionChanged()) {

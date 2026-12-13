@@ -13,13 +13,17 @@
 
 import { getMessageChoices } from '../core/choices.js';
 
+const MULTI_PREFIX = "I'll go with these: ";
+
 /**
  * Build the choices element for a message, or null if it has none.
  * @param {object} message
+ * @param {{isLast?: boolean}} [opts] - the numbered-list fallback is only
+ *   used for the last message of the chat
  * @returns {HTMLElement|null}
  */
-export function buildChoicesElement(message) {
-    const choices = getMessageChoices(message);
+export function buildChoicesElement(message, { isLast = false } = {}) {
+    const choices = getMessageChoices(message, { allowFallback: isLast });
     if (!choices) return null;
 
     const wrap = document.createElement('div');
@@ -91,6 +95,18 @@ export function buildChoicesElement(message) {
     return wrap;
 }
 
+/**
+ * Send, and deactivate the block only if the send was accepted (sendMessage
+ * returns false while a reply is generating or the session is view-only).
+ * sendMessage resolves only after the whole agent turn, so acceptance is
+ * detected when the user message lands (block no longer last) or on resolve.
+ */
+function _sendThenDeactivate(block, picked, text, handlers) {
+    let done = false;
+    const finish = () => { if (!done) { done = true; _deactivate(block, picked); } };
+    Promise.resolve(handlers.send(text, finish)).then(ok => { if (ok) finish(); }).catch(() => {});
+}
+
 /** Disable a choices block (optionally marking the picked replies). */
 function _deactivate(block, pickedReplies = []) {
     block.classList.add('ccs-choices--inactive');
@@ -120,9 +136,11 @@ export function refreshChoicesState(container, messages = []) {
         const next = idx >= 0 ? messages.slice(idx + 1).find(m => m.role === 'user') : null;
         const picked = [];
         if (next?.content) {
+            const text = next.content.trim();
+            const multi = text.startsWith(MULTI_PREFIX) ? text.slice(MULTI_PREFIX.length).split('; ') : null;
             block.querySelectorAll('.ccs-choice-btn').forEach(b => {
-                const r = b.dataset.reply || '';
-                if (r && (next.content === r || next.content.includes(r))) picked.push(r);
+                const r = (b.dataset.reply || '').trim();
+                if (r && (text === r || multi?.includes(r))) picked.push(r);
             });
         }
         _deactivate(block, picked);
@@ -132,7 +150,8 @@ export function refreshChoicesState(container, messages = []) {
 /**
  * Handle a click inside the messages container. Returns true if handled.
  * @param {Event} e
- * @param {{ send: (text: string) => void, edit: (text: string) => void }} handlers
+ * @param {{ send: (text: string) => Promise<boolean>|boolean, edit: (text: string) => void }} handlers
+ *   send resolves true once the message was accepted (false: busy/locked/empty)
  */
 export function handleChoiceClick(e, handlers) {
     const btn = e.target.closest('[data-choice-action]');
@@ -157,15 +176,13 @@ export function handleChoiceClick(e, handlers) {
     }
     if (action === 'pick') {
         const reply = btn.dataset.reply || '';
-        _deactivate(block, [reply]);
-        handlers.send(reply);
+        _sendThenDeactivate(block, [reply], reply, handlers);
         return true;
     }
     if (action === 'send-multi') {
         const replies = [...block.querySelectorAll('.ccs-choice-btn--selected')].map(b => b.dataset.reply).filter(Boolean);
         if (!replies.length) return true;
-        _deactivate(block, replies);
-        handlers.send(replies.length === 1 ? replies[0] : `I'll go with these: ${replies.join('; ')}`);
+        _sendThenDeactivate(block, replies, replies.length === 1 ? replies[0] : `${MULTI_PREFIX}${replies.join('; ')}`, handlers);
         return true;
     }
     return true;

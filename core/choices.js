@@ -53,11 +53,12 @@ export function normalizeChoices(params) {
     for (const item of raw) {
         let label = '';
         let reply = '';
-        if (typeof item === 'string' || typeof item === 'number') {
+        const isText = v => typeof v === 'string' || typeof v === 'number';
+        if (isText(item)) {
             label = String(item);
         } else if (item && typeof item === 'object') {
-            label = item.label ?? item.text ?? item.title ?? item.name ?? item.value ?? '';
-            reply = item.reply ?? item.value ?? item.message ?? item.description ?? '';
+            label = [item.label, item.text, item.title, item.name, item.value].find(isText) ?? '';
+            reply = [item.reply, item.value, item.message, item.description].find(isText) ?? '';
         }
         label = _clean(_stripMd(label).replace(/^\s*(\d+[.)]|[A-Ha-h][.)]|[-*•])\s+/, ''), MAX_LABEL);
         reply = _clean(reply, MAX_REPLY) || label;
@@ -81,11 +82,16 @@ export function normalizeChoices(params) {
 
 const LIST_ITEM = /^\s{0,3}(?:(\d{1,2})[.)]|([A-Ha-h])[.)])\s+(.+?)\s*$/;
 
+// A closing line that asks for a yes/no go-ahead, not for a pick from the list
+const YES_NO_TAIL = /\b(shall i|should i|want me|would you like me|ok\??$|okay|sound good|sounds good|good to go|go ahead|proceed|is that (ok|alright|fine)|any (changes|thoughts))\b/i;
+
 /**
  * Fallback: find a trailing numbered/lettered list (2-8 items) in a reply
  * that asks a question, and turn it into options. Conservative on purpose:
  * the list must be the last block of the message (at most one short closing
- * line after it), and a question mark must appear in the message.
+ * line after it, which must not be a yes/no question), and the line directly
+ * before the list must end with "?" (so plans, steps and recommendations
+ * introduced with ":" are left alone).
  * @param {string} text
  * @returns {{question: string, options: Array<{label: string, reply: string}>, allowMultiple: false, source: 'list'}|null}
  */
@@ -116,9 +122,13 @@ export function extractListChoices(text) {
     }
     if (items.length < 2 || items.length > MAX_OPTIONS) return null;
 
-    // Need a question near the list (the line before it, or the closing line)
-    const before = lines.slice(Math.max(0, i - 2), i + 1).join(' ');
-    if (!before.includes('?') && !tail.includes('?')) return null;
+    // The line directly before the list must be the question
+    let q = i;
+    while (q >= 0 && !lines[q].trim()) q--;
+    const intro = q >= 0 ? lines[q].trim().replace(/[*_]+$/, '') : '';
+    if (!intro.endsWith('?')) return null;
+    if (YES_NO_TAIL.test(intro)) return null;
+    if (tail && YES_NO_TAIL.test(tail)) return null;
 
     const options = items.map(raw => {
         const full = _clean(_stripMd(raw), MAX_REPLY);
@@ -133,14 +143,28 @@ export function extractListChoices(text) {
 }
 
 /**
- * Choices for a stored message: explicit (meta.choices) or list fallback.
+ * Choices for a stored message: explicit (meta.choices) or, only when
+ * allowFallback is set (the caller passes it for the last message), the
+ * numbered-list fallback.
  * @param {object} message
+ * @param {{allowFallback?: boolean}} [opts]
  */
-export function getMessageChoices(message) {
+export function getMessageChoices(message, { allowFallback = false } = {}) {
     if (!message || message.role === 'user' || message.role === 'system') return null;
     const explicit = message.meta?.choices;
     if (explicit?.options?.length >= 2) return explicit;
-    return extractListChoices(message.content);
+    return allowFallback ? extractListChoices(message.content) : null;
+}
+
+const MARKER_RE = /\n*\[Options shown to the user as buttons[^\]\n]*\]\s*(?:\n\s*\d{1,2}\.\s[^\n]*)*\s*$/;
+
+/**
+ * Remove a trailing "[Options shown to the user as buttons…]" block that a
+ * model copied from the history into its own reply.
+ */
+export function stripChoicesMarker(text) {
+    if (typeof text !== 'string') return text;
+    return text.replace(MARKER_RE, '');
 }
 
 /**

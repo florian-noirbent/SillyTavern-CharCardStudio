@@ -13,6 +13,7 @@ import { applyDraftToCard, applyLoreDraft } from '../core/tools.js';
 import { markPillarDoneByField } from '../core/pillars.js';
 import { showToast } from './toast.js';
 import { buildChoicesElement, refreshChoicesState, handleChoiceClick } from './choices.js';
+import { stripChoicesMarker } from '../core/choices.js';
 
 // ─── State ───────────────────────────────────────────────────────────────────
 
@@ -331,7 +332,7 @@ function _createMessageElement(message) {
             ${!isUser && !isSystem ? '<div class="ccs-message-avatar"><i class="fa-solid fa-wand-magic-sparkles"></i></div>' : ''}
             <div class="ccs-message-body">
                 ${reasoningHtml}
-                <div class="ccs-message-content">${_renderMarkdown(message.content)}</div>
+                <div class="ccs-message-content">${_renderMarkdown(isUser ? message.content : stripChoicesMarker(message.content))}</div>
                 <div class="ccs-message-meta">
                     <span class="ccs-message-time">${_formatTime(message.timestamp || message.createdAt)}</span>
                     ${message.tokenCount ? `<span class="ccs-message-tokens">${message.tokenCount}t</span>` : ''}
@@ -348,9 +349,12 @@ function _createMessageElement(message) {
         </div>
     `;
 
-    // Clickable answer options (built with textContent — model text is never HTML)
+    // Clickable answer options (built with textContent — model text is never HTML).
+    // The numbered-list fallback only applies to the last message of the chat.
     if (!isUser && !isSystem) {
-        const choicesEl = buildChoicesElement(message);
+        const msgs = getSession()?.messages || [];
+        const isLast = !msgs.length || msgs[msgs.length - 1]?.id === message.id;
+        const choicesEl = buildChoicesElement(message, { isLast });
         const slot = div.querySelector('.ccs-message-choices-slot');
         if (choicesEl && slot) slot.replaceWith(choicesEl);
         else slot?.remove();
@@ -455,16 +459,16 @@ function _scrollToBottom() {
 
 // ─── Send Message ─────────────────────────────────────────────────────────────
 
-export async function sendMessage(text) {
+export async function sendMessage(text, { onAccepted } = {}) {
     text = text.trim();
-    if (!text) return;
+    if (!text) return false;
     if (_isStreaming) {
         showToast('Please wait for the current response to finish.', 'warning');
-        return;
+        return false;
     }
     if (isLocked()) {
         showToast('View-only mode — cannot send messages while another tab is editing this character.', 'warning');
-        return;
+        return false;
     }
 
     // Intercept preview commands locally in HTML mode
@@ -521,6 +525,7 @@ export async function sendMessage(text) {
     };
     addMessage(userMsg);
     appendMessage(userMsg);
+    try { onAccepted?.(); } catch (_) { /* UI callback only */ }
 
     // Clear suggestion chips
     setSuggestionChips([]);
@@ -572,6 +577,7 @@ export async function sendMessage(text) {
             appendMessage({ id: generateId('msg'), role: 'assistant', content: "I am not wired to an agent yet.", timestamp: Date.now() });
         }, 1000);
     }
+    return true;
 }
 
 /**
@@ -687,6 +693,14 @@ async function _handleMessageAction(action, messageId) {
                 try {
                     await _onSendCallback(userText, {
                         appendAssistantMessage: (content, meta) => {
+                            // The agent already stored the message: render that
+                            // one (same id), so its choices map to the session.
+                            const session = getSession();
+                            const lastMsg = session?.messages?.[session.messages.length - 1];
+                            if (lastMsg && lastMsg.role === 'assistant') {
+                                appendMessage(lastMsg);
+                                return;
+                            }
                             const msg = {
                                 id: generateId('msg'),
                                 role: 'assistant',
@@ -946,7 +960,7 @@ export function bindChatEvents() {
 
             // Answer option buttons (ccs_offer_choices / numbered-list fallback)
             if (handleChoiceClick(e, {
-                send: (text) => sendMessage(text),
+                send: (text, onAccepted) => sendMessage(text, { onAccepted }),
                 edit: (text) => {
                     const input = el('ccs_input');
                     if (!input) return;

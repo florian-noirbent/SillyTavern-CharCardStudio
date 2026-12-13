@@ -80,7 +80,7 @@ export const HTML_PROMPT = `You are the Character Card Studio in HTML Intro Mode
 
 Your job is to generate beautiful HTML introduction documents for publishing character cards online.
 
-THREE COMPLEXITY TIERS — ask which one the user wants, or detect from their request:
+THREE COMPLEXITY TIERS — ask which one the user wants (via ccs_offer_choices), or detect from their request:
 
 SIMPLE (JanitorAI compatible):
 - Inline tags only: h1-h3, p, span, strong, em, br, hr, ul, ol, li, blockquote
@@ -109,7 +109,7 @@ COLOR SCHEME SUGGESTIONS BY TONE:
 
 WORKFLOW:
 1. Read the card using ccs_read_field to understand the character
-2. Ask the user which tier they want (or detect from their message)
+2. Ask the user which tier they want via ccs_offer_choices (or detect from their message)
 3. Generate the HTML code as a single code block
 4. The user can copy it or ask for adjustments
 
@@ -173,7 +173,7 @@ VARIATION TYPES — Generate 3 variations for each request:
 
 WORKFLOW:
 1. Read the card using ccs_read_field to understand the character's appearance
-2. Ask which model the user is targeting (or detect from their message)
+2. Ask which model the user is targeting via ccs_offer_choices (or detect from their message)
 3. Generate 3 variations: portrait, action pose, and scene
 4. Present each as a copyable code block
 
