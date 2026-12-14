@@ -2041,6 +2041,18 @@ html {
   .ccs-app.ccs-mobile-panel-active .ccs-right-panel {
     display: flex;
     flex: 1;
+    /* Without these the panel grows to its content: the tab panels never
+       scroll, and the bottom tab bar gets pushed out of view. */
+    min-height: 0;
+    overflow: hidden;
+  }
+  .ccs-app.ccs-mobile .ccs-tab-content {
+    min-height: 0;
+  }
+  .ccs-app.ccs-mobile .ccs-tab-panel {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
   }
   .ccs-app.ccs-mobile-panel-active .ccs-tab-headers {
     display: none; /* desktop tabs hidden — mobile tabs at bottom handle it */

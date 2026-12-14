@@ -6,6 +6,12 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [5.4.1] — 2026-12-14
+
+### Fixed
+
+- **Mobile: panels did not scroll and the bottom tab bar got stuck** — on phones the right panel (Concept / Persona / Lore) grew to the height of its content instead of the screen. The panel could not scroll, and its overflowing content covered the bottom tab bar, so taps on Chat/Concept/Persona/Lore were swallowed and the user was stuck in the panel. The panel is now constrained to the screen and its tab content scrolls.
+
 ## [5.4.0] — 2026-12-13
 
 ### Added
