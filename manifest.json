@@ -6,7 +6,7 @@
     "dependencies": [],
     "js": "index.js",
     "author": "DeathGamerSolo",
-    "version": "5.4.1",
+    "version": "5.4.2",
     "homePage": "https://github.com/MMKAVERAPPA/SillyTavern-CharCardStudio",
     "auto_update": true,
     "minimum_client_version": "1.13.2"

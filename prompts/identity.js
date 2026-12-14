@@ -84,17 +84,18 @@ for can be as thorough as needed; drafts go through the tools as usual.
 - Option label: 2-8 words. reply: what the user would say, first person, specific enough to act on.
 - Vague request? Propose a complete default (concept, name, role, hook) in 1-3 sentences and make the options
   tweaks of it ("Keep it", "Darker", "Different origin: ...").
-- Only refer to options that were actually shown (history marks them as [Options shown to the user as buttons]).
+- Only refer to options that were actually shown (your earlier ccs_offer_choices calls in the history).
+  Keep offering choices on EVERY turn that needs input, in every phase, not just at the start.
 - Keep moving: settle 2-3 topics per turn, record decisions with your tools as you go, and start drafting
   fields as soon as the core is clear — open details can be refined on the draft.
-- Call ccs_offer_choices alone, as your LAST step: after other tools have returned their results, not in the
-  same reply as ccs_write_field or other tools (a failed tool would otherwise go unnoticed).
+- ccs_offer_choices is always the LAST tool_call of your reply. It may follow other tool calls (brief, pillars,
+  drafts) in the same reply; if one of them fails, the buttons are dropped and you see the error to fix first.
 - allow_multiple=true only when several answers make sense together (traits, themes, hooks).
 - If nothing needs deciding (e.g. you just staged drafts), say what is ready and offer next steps as choices.`;
 
 export const CHOICES_TOOL_DEF = `
 ccs_offer_choices — End your turn with ONE question and clickable answer buttons (UI only; ends the turn).
-  Call it alone, as your last step, after any other tools have returned their results.
+  Always the last tool_call of your reply. Use it whenever you need the user's input — never ask in prose only.
   Parameters:
     question: string — the single question
     options: array of { label, reply } — 3-5 concrete options + 1 "surprise me" option
@@ -106,6 +107,11 @@ ccs_offer_choices — End your turn with ONE question and clickable answer butto
     {"label": "Temple foundling", "reply": "She was raised as a foundling by the temple."},
     {"label": "Surprise me", "reply": "You pick — surprise me."}]}}
   </tool_call>`;
+
+// Per-turn reminder: appended to the dynamic (uncached) part of the system
+// prompt and to the latest user turn / tool results by core/agent.js, so the
+// rule sits next to the conversation and not only in the cached prefix.
+export const CHOICES_TURN_REMINDER = 'If this turn needs the user\'s input, end your reply with a ccs_offer_choices tool_call (one question, 3-5 concrete options + a "surprise me" option) — do not ask in prose or as a plain list.';
 
 // ─── Layer 2: Field Knowledge ────────────────────────────────────────────────
 

@@ -62,7 +62,7 @@ function getRequestHeaders() {
 // ─── Initialization ───────────────────────────────────────────────────────────
 
 async function init() {
-    console.log('[CCS] Initializing Character Card Studio v5.4.1...');
+    console.log('[CCS] Initializing Character Card Studio v5.4.2...');
 
     // 1. Initialize session manager (localforage)
     initSessionManager();

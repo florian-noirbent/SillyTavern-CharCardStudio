@@ -13,7 +13,8 @@ import { runCancellableGeneration, generateText } from './silent-generation.js';
 import { parseToolCalls, stripToolCallBlocks } from './tools-fallback.js';
 import { executeToolCall } from './tools.js';
 import { buildSystemPrompt, TOOL_REMINDER } from '../prompts/phase-instructions.js';
-import { CHOICES_TOOL, normalizeChoices, choicesToHistoryText, stripChoicesMarker } from './choices.js';
+import { CHOICES_TURN_REMINDER } from '../prompts/identity.js';
+import { CHOICES_TOOL, normalizeChoices, choicesToToolCall, stripChoicesMarker, extractListChoices } from './choices.js';
 
 const DEBUG = false;
 const log = (...args) => DEBUG && console.log(...args);
@@ -298,6 +299,8 @@ async function _agentLoop(userText, session, signal, callbacks) {
     if (toolIterationCount === 1) {
       toolResultMessage += '\n\n' + TOOL_REMINDER;
     }
+    // Keep the choices rule next to the point where the model writes its final reply
+    toolResultMessage += '\n\n' + CHOICES_TURN_REMINDER;
     messages.push({ role: 'user', content: toolResultMessage });
 
     // If there was prose alongside the tool calls, save it
@@ -315,7 +318,7 @@ async function _agentLoop(userText, session, signal, callbacks) {
         break;
       }
       const note = choiceError
-        || 'Not shown to the user: a tool above failed. Fix or explain it, then offer choices again (call ccs_offer_choices alone, as your last step).';
+        || 'Not shown to the user: a tool above failed. Fix or explain it, then offer choices again (ccs_offer_choices as the last tool_call of your reply).';
       messages[messages.length - 1].content += `\n\n[Tool: ${CHOICES_TOOL}]\n${note}`;
       finalResponseText = ''; // the prose was written before the failure was known
     }
@@ -342,6 +345,12 @@ async function _agentLoop(userText, session, signal, callbacks) {
       meta.toolRounds = toolIterationCount;
     }
     if (offeredChoices) meta.choices = offeredChoices;
+    // Model asked in prose with a list of options: keep them as choices, so
+    // they are stored with the message and replayed as a tool call in history.
+    else {
+      const listChoices = extractListChoices(cleanResponse);
+      if (listChoices) meta.choices = listChoices;
+    }
 
     const assistantMsg = {
       role: 'assistant',
@@ -361,10 +370,22 @@ async function _agentLoop(userText, session, signal, callbacks) {
 
 // ─── Message Assembly ───────────────────────────────────────────────────────
 
-/** History text for one message; assistant turns keep the options they offered. */
+/**
+ * History text for one message. Assistant turns that offered choices are
+ * replayed the way a model emits them — prose followed by the
+ * ccs_offer_choices <tool_call> — so the model keeps seeing itself use the
+ * tool (a history of prose-only turns teaches it to stop calling it).
+ * Works for old sessions too: meta.choices has the same shape.
+ */
 function _historyContent(msg) {
-  if (msg.role !== 'user' && msg.meta?.choices) return msg.content + choicesToHistoryText(msg.meta.choices);
-  return msg.content;
+  if (msg.role === 'user' || !msg.meta?.choices?.options?.length) return msg.content;
+  const prose = stripChoicesMarker(String(msg.content || '')).trim();
+  return `${prose}\n\n${choicesToToolCall(msg.meta.choices)}`;
+}
+
+/** The per-turn choices reminder, added to the latest user turn (not stored). */
+function _withTurnReminder(content) {
+  return `${content}\n\n[Studio note: ${CHOICES_TURN_REMINDER}]`;
 }
 
 function _buildMessageArray(systemPrompt, session) {
@@ -398,6 +419,15 @@ function _buildMessageArray(systemPrompt, session) {
       const role = msg.role === 'user' ? 'user' : 'assistant';
       messages.push({ role, content: _historyContent(msg) });
     }
+  }
+
+  // Per-turn reminder on the latest user message (sent to the model only)
+  for (let i = messages.length - 1; i > 0; i--) {
+    if (messages[i].role === 'user') {
+      messages[i] = { ...messages[i], content: _withTurnReminder(messages[i].content) };
+      break;
+    }
+    if (messages[i].role === 'assistant') break;
   }
 
   // Trigger background summarization when:

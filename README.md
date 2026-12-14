@@ -1,7 +1,7 @@
 # 🎭 Character Card Studio
 
 > **An agentic AI-powered character card and lorebook authoring studio for SillyTavern.**  
-> v5.4.0 — Full-featured. Story-first. Tool-driven.
+> v5.4.2 — Full-featured. Story-first. Tool-driven.
 
 ---
 
@@ -466,7 +466,7 @@ The assistant leads the conversation: when it needs a decision it proposes a def
 - **Click** an option to send it as your reply. The **pen icon** next to an option puts its text in the input box so you can edit it before sending.
 - Some questions allow **several answers**: toggle the options you want, then click **Send selected**.
 - Only the latest message's options are active. Older ones are dimmed, and the option you picked stays highlighted, also after a reload (options are saved with the message).
-- If a model writes a short numbered list (`1.` / `A)`) at the end of a question instead of calling the tool, the list is turned into buttons too.
+- If a model asks in prose with a list of options instead of calling the tool (numbered `1.`, lettered `A)` / **`A)`**, or bullets, with the question just before the list or right after it), the list is turned into buttons too and saved with the message. Plans, steps and yes/no questions ("Shall I go ahead?") stay plain text.
 
 ### Tool Fallback Parser
 

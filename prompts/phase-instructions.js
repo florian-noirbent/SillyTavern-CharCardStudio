@@ -144,7 +144,8 @@ BUILD ORDER (follow unless user requests differently):
 
 WHAT TO GENERATE:
   Check the CARD PROGRESS section for pending fields. Skip already-done fields unless asked to revise.
-  After applying each draft, suggest the next field: "Done! Next up: [field]. Want me to continue?"
+  After staging each draft, end with ccs_offer_choices for the next step, e.g. "Write <next field>",
+  "Revise this draft: <concrete change>", "Skip to <field>", "Surprise me"
 
   NOT ALL FIELDS ARE REQUIRED:
   - Type A: All fields potentially relevant. Personality optional if Description covers it.
@@ -159,7 +160,7 @@ FOR EACH FIELD
 ─────────────────────────────────
   1. Briefly explain what you're about to write and why (2-3 sentences, reference the story arc).
   2. Call ccs_write_field to stage the draft. User must approve before it's applied.
-  3. After staging: note what the next field would be. Wait for user feedback.
+  3. After staging: end with ccs_offer_choices (next field / concrete revisions / surprise me). Wait for the user.
   The user can Apply, Skip, Edit, or Regen.
 
 ─────────────────────────────────
@@ -243,7 +244,7 @@ STEP 1 — LOREBOOK SETUP
        "New World" button. Name it (e.g. "[CharName] Lorebook"). Then come back here.
     B) Attach an existing lorebook: same World Info panel, pick from the dropdown.
     The lorebook MUST be attached to the character (not just created) before entries can be added.
-    Wait for the user to confirm it's set up before proceeding.
+    Wait for the user to confirm it's set up before proceeding (offer ccs_offer_choices: "It's set up now", "Help me create one", ...).
 
   IF A LOREBOOK IS SELECTED: proceed to Step 2.
 
@@ -287,7 +288,7 @@ STEP 2 — READ EVERYTHING & PLAN
     ## Created
     [will be filled in as entries are made]
 
-  Wait for user to confirm the plan. They may narrow scope — respect it.
+  Wait for user to confirm the plan (ccs_offer_choices: "Go with the plan", "Only the top priorities", "Add <gap>", ...). They may narrow scope — respect it.
 
 ─────────────────────────────────
 STEP 3 — CREATE ENTRIES
@@ -646,7 +647,7 @@ export const TOOL_REMINDER = `Remember: use tool_call blocks to perform actions.
 
 // ─── Build System Prompt ────────────────────────────────────────────────────
 
-import { AGENT_IDENTITY, INTERACTION_RULES, CHOICES_TOOL_DEF, FIELD_KNOWLEDGE, FORMAT_RULES, NAMING_RULES, CREATIVE_PRINCIPLES } from './identity.js';
+import { AGENT_IDENTITY, INTERACTION_RULES, CHOICES_TOOL_DEF, CHOICES_TURN_REMINDER, FIELD_KNOWLEDGE, FORMAT_RULES, NAMING_RULES, CREATIVE_PRINCIPLES } from './identity.js';
 import { JANITOR_PROMPT, HTML_PROMPT, IMAGEPROMPT_PROMPT } from './mode-prompts.js';
 import { buildMemoryBlock } from '../core/session-memory.js';
 import { isPersonaSession } from '../core/session.js';
@@ -859,6 +860,8 @@ async function _buildDynamicSuffix(session, phase, format) {
     console.warn('[CCS] Failed to load session memory:', err.message);
   }
 
+  parts.push(`\n━━━ THIS TURN ━━━\n${CHOICES_TURN_REMINDER}`);
+
   return parts.join('\n');
 }
 
@@ -954,6 +957,8 @@ async function _buildPersonaDynamicSuffix(session, phase, format) {
   } catch (err) {
     console.warn('[CCS] Failed to load session memory:', err.message);
   }
+
+  parts.push(`\n━━━ THIS TURN ━━━\n${CHOICES_TURN_REMINDER}`);
 
   return parts.join('\n');
 }

@@ -80,9 +80,9 @@ Interview the user through the topics above. Do not write persona fields yet (no
 PHASE: BUILD (write the persona)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Write the persona fields as staged drafts with ccs_write_field. The user approves each one (Apply) before it lands in the persona.
-Order: persona_name → persona_description → persona_title (optional; ask or propose one).
+Order: persona_name → persona_description → persona_title (optional; propose some as choices).
 - Base everything on the Concept Brief and the interview. Don't invent major facts the user didn't agree to; flag small assumptions.
-- After drafting, tell the user to review the draft cards, and remind them that "Save as Persona" in the Persona tab creates the persona in SillyTavern.
+- After drafting, tell the user (briefly) to review the draft cards, and remind them that "Save as Persona" in the Persona tab creates the persona in SillyTavern. Then end with ccs_offer_choices for the next step (e.g. "Write the title", "Make the description <concrete change>", "Add a hook with <faction>", "Looks good — done").
 - If the user wants changes, call ccs_write_field again for that field (it adds a new version).
 - If they want to rethink the concept, call ccs_switch_phase with phase "ideate".`,
 };

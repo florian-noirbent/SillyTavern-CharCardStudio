@@ -6,6 +6,14 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [5.4.2] — 2026-12-14
+
+### Fixed
+
+- **Answer buttons only appeared on the first turn** — past turns were sent back to the model as prose plus a bracketed "[Options shown to the user as buttons]" note, so the model never saw itself call `ccs_offer_choices` and, copying its own history, switched to asking in plain text. Past choices are now replayed in the history as the `ccs_offer_choices` `<tool_call>` block the model emitted (old sessions included; a copied bracket note is still stripped).
+- **The choices rule now sits next to the conversation** — a one-line reminder is added each turn to the uncached part of the system prompt, to the latest user message and to tool results (not stored in the session). Build/Lore/persona-build instructions that told the model to ask in prose ("Want me to continue?") now say to end with choices, and choices may follow other tool calls in the same reply (they were told to come alone after the results, which pushed them into a second step that models often answered in prose).
+- **Fallback for prose options** — bullet lists, bold lettered options (`**A)**`), blank lines or indented descriptions between items, and a question placed after the list ("…which path calls to you?") are now turned into buttons; plans, steps and yes/no or feedback questions stay text. Detected options are saved with the message, so they survive a reload and are replayed as a tool call.
+
 ## [5.4.1] — 2026-12-14
 
 ### Fixed

@@ -80,18 +80,32 @@ export function normalizeChoices(params) {
     };
 }
 
-const LIST_ITEM = /^\s{0,3}(?:(\d{1,2})[.)]|([A-Ha-h])[.)])\s+(.+?)\s*$/;
+// A list item: "1." "1)" "A)" "a." "(B)" "- " "* " "• ", optionally with the
+// marker in bold ("**A)** text", "**2.** text") or the bold opening right
+// before it ("**A) The Arena** — text").
+const LIST_ITEM = /^\s{0,3}(?:\*\*)?(?:(\(?\d{1,2}[.)])|(\(?[A-Ha-h][.)])|([-*•–]))(?:\*\*)?\s+(.+?)\s*$/;
 
-// A closing line that asks for a yes/no go-ahead, not for a pick from the list
-const YES_NO_TAIL = /\b(shall i|should i|want me|would you like me|ok\??$|okay|sound good|sounds good|good to go|go ahead|proceed|is that (ok|alright|fine)|any (changes|thoughts))\b/i;
+// A closing line that asks for a yes/no go-ahead or general feedback, not for
+// a pick from the list.
+const YES_NO_TAIL = /\b(shall i|should i|want me|would you like me|ok\??$|okay|sound good|sounds good|good to go|go ahead|proceed|is that (ok|alright|fine)|any (changes|thoughts|questions)|anything else|make sense|what do you think|ready to)\b/i;
+
+function _itemKind(m) {
+    if (m[1]) return 'num';
+    if (m[2]) return 'letter';
+    return 'bullet';
+}
 
 /**
- * Fallback: find a trailing numbered/lettered list (2-8 items) in a reply
- * that asks a question, and turn it into options. Conservative on purpose:
- * the list must be the last block of the message (at most one short closing
- * line after it, which must not be a yes/no question), and the line directly
- * before the list must end with "?" (so plans, steps and recommendations
- * introduced with ":" are left alone).
+ * Fallback: find a trailing list of 2-8 options (numbered, lettered or
+ * bulleted, markers may be bold) in a reply that asks the user to pick, and
+ * turn it into options. Rules:
+ *  - the list is the last block of the message: after it at most two short
+ *    closing lines; blank lines and indented continuation lines between
+ *    items are fine; all items use the same kind of marker;
+ *  - the question is the line right before the list (ends with "?") or a
+ *    closing line after it (contains "?");
+ *  - yes/no go-ahead and feedback questions ("Shall I go ahead?", "Any
+ *    questions?") are rejected, so plans, steps and summaries stay text.
  * @param {string} text
  * @returns {{question: string, options: Array<{label: string, reply: string}>, allowMultiple: false, source: 'list'}|null}
  */
@@ -100,46 +114,62 @@ export function extractListChoices(text) {
     if (text.includes('```')) return null; // code/HTML output: never
     const lines = text.replace(/\r\n/g, '\n').split('\n');
 
-    // Walk back over trailing blank lines and at most one short non-list line
+    // Closing lines after the list (max 2 non-blank, short)
     let end = lines.length - 1;
-    while (end >= 0 && !lines[end].trim()) end--;
-    let tail = '';
-    if (end >= 0 && !LIST_ITEM.test(lines[end])) {
-        if (lines[end].length > 160) return null;
-        tail = lines[end].trim();
+    const tailLines = [];
+    while (end >= 0) {
+        const line = lines[end];
+        if (!line.trim()) { end--; continue; }
+        if (LIST_ITEM.test(line) || /^\s{2,}\S/.test(line)) break; // item or its continuation
+        if (tailLines.length >= 2 || line.length > 200) return null;
+        tailLines.unshift(line.trim());
         end--;
-        while (end >= 0 && !lines[end].trim()) end--;
     }
+    const tail = tailLines.join(' ');
 
+    // The list itself, walking back
     const items = [];
+    let kind = null;
+    let continuation = [];
     let i = end;
     for (; i >= 0; i--) {
         const line = lines[i];
-        if (!line.trim()) { if (items.length) break; continue; }
+        if (!line.trim()) continue;
         const m = line.match(LIST_ITEM);
-        if (!m) break;
-        items.unshift(m[3]);
+        if (m) {
+            const k = _itemKind(m);
+            if (kind && k !== kind) break;
+            kind = k;
+            items.unshift({ head: m[4], more: continuation.join(' ') });
+            continuation = [];
+            continue;
+        }
+        // Indented continuation of the item above (only between items)
+        if (/^\s{2,}\S/.test(line) && i > 0) { continuation.unshift(line.trim()); continue; }
+        break;
     }
     if (items.length < 2 || items.length > MAX_OPTIONS) return null;
 
-    // The line directly before the list must be the question
-    let q = i;
-    while (q >= 0 && !lines[q].trim()) q--;
-    const intro = q >= 0 ? lines[q].trim().replace(/[*_]+$/, '') : '';
-    if (!intro.endsWith('?')) return null;
-    if (YES_NO_TAIL.test(intro)) return null;
+    const intro = i >= 0 ? lines[i].trim().replace(/[*_]+$/, '') : '';
+    let question = '';
+    if (intro.endsWith('?')) question = intro;
+    else if (tail.includes('?')) question = tail;
+    if (!question) return null;
+    if (YES_NO_TAIL.test(question)) return null;
     if (tail && YES_NO_TAIL.test(tail)) return null;
 
-    const options = items.map(raw => {
-        const full = _clean(_stripMd(raw), MAX_REPLY);
+    const options = items.map(({ head, more }) => {
+        const headText = _clean(_stripMd(head).replace(/\*\*/g, ''), MAX_REPLY);
+        const full = _clean(`${headText} ${_stripMd(more).replace(/\*\*/g, '')}`, MAX_REPLY);
         // "Arena fighter — sold to the pits" → label "Arena fighter"
-        const split = full.split(/\s+[—–-]\s+|:\s+/);
-        const label = _clean(split[0].length >= 3 ? split[0] : full, MAX_LABEL);
-        return { label, reply: full };
+        const split = headText.split(/\s+[—–-]\s+|:\s+/);
+        let label = split[0].length >= 3 ? split[0] : headText;
+        if (label.length > 70) label = label.slice(0, 67).replace(/\s+\S*$/, '') + '…';
+        return { label: _clean(label, MAX_LABEL), reply: full };
     }).filter(o => o.label);
     if (options.length < 2) return null;
 
-    return { question: '', options, allowMultiple: false, source: 'list' };
+    return { question: _clean(_stripMd(question), 300), options, allowMultiple: false, source: 'list' };
 }
 
 /**
@@ -168,11 +198,18 @@ export function stripChoicesMarker(text) {
 }
 
 /**
- * Compact text form of the offered choices, appended to the assistant turn in
- * the history sent to the model, so it remembers what the buttons said.
+ * The offered choices as the model emitted them: a ccs_offer_choices
+ * <tool_call> block in the exact format core/tools-fallback.js parses.
+ * Appended to the assistant turn in the history sent to the model, so the
+ * model's own past turns show it calling the tool (models copy the patterns
+ * they see in their history; a prose-only history teaches them to stop).
  */
-export function choicesToHistoryText(choices) {
+export function choicesToToolCall(choices) {
     if (!choices?.options?.length) return '';
-    const lines = choices.options.map((o, i) => `${i + 1}. ${o.label}`);
-    return `\n\n[Options shown to the user as buttons${choices.allowMultiple ? ' (multi-select)' : ''}${choices.question ? ` — ${choices.question}` : ''}]\n${lines.join('\n')}`;
+    const parameters = {
+        question: choices.question || '',
+        options: choices.options.map(o => ({ label: o.label, reply: o.reply })),
+    };
+    if (choices.allowMultiple) parameters.allow_multiple = true;
+    return `<tool_call>\n${JSON.stringify({ name: CHOICES_TOOL, parameters })}\n</tool_call>`;
 }
