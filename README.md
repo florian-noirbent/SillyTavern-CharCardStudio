@@ -466,7 +466,7 @@ The assistant leads the conversation: when it needs a decision it proposes a def
 - **Click** an option to send it as your reply. The **pen icon** next to an option puts its text in the input box so you can edit it before sending.
 - Some questions allow **several answers**: toggle the options you want, then click **Send selected**.
 - Only the latest message's options are active. Older ones are dimmed, and the option you picked stays highlighted, also after a reload (options are saved with the message).
-- If a model asks in prose with a list of options instead of calling the tool (numbered `1.`, lettered `A)` / **`A)`**, or bullets, with the question just before the list or right after it), the list is turned into buttons too and saved with the message. Plans, steps and yes/no questions ("Shall I go ahead?") stay plain text.
+- If a model asks in prose with a list of options instead of calling the tool (numbered `1.`, lettered `A)` / **`A)`**, or bullets), the list is turned into buttons too and saved with the message, but only when the user is clearly asked to pick: an open or "which" question right before the list, or a "which / pick / choose / prefer" question right after it. Plans, results, drafts, steps and yes/no or feedback questions ("Shall I go ahead?", "How does that look?") stay plain text.
 
 ### Tool Fallback Parser
 

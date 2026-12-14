@@ -14,12 +14,23 @@ import { parseToolCalls, stripToolCallBlocks } from './tools-fallback.js';
 import { executeToolCall } from './tools.js';
 import { buildSystemPrompt, TOOL_REMINDER } from '../prompts/phase-instructions.js';
 import { CHOICES_TURN_REMINDER } from '../prompts/identity.js';
-import { CHOICES_TOOL, normalizeChoices, choicesToToolCall, stripChoicesMarker, extractListChoices } from './choices.js';
+import { CHOICES_TOOL, normalizeChoices, choicesToToolCall, stripChoicesMarker, stripStudioNote, extractListChoices, removeListLines } from './choices.js';
 
 const DEBUG = false;
 const log = (...args) => DEBUG && console.log(...args);
 
 const MAX_ITERATIONS = 8;
+
+// Tools that only write/stage something. Choices offered in the same reply as
+// these end the turn; with any other (read/audit/search) tool the model has
+// not seen the results yet, so the choices are dropped and the loop goes on.
+const WRITE_TOOLS = new Set([
+  'ccs_write_field', 'ccs_update_pillar', 'ccs_batch_pillars', 'ccs_switch_phase',
+  'ccs_create_lore_entry', 'ccs_update_lore_entry', 'ccs_delete_lore_entry',
+  'ccs_resolve_conflict', 'ccs_update_memory', 'ccs_submit_review', 'ccs_set_card_type',
+  'ccs_set_platform', 'ccs_write_brief', 'ccs_write_lore_plan', 'ccs_optimize_tokens',
+  'ccs_generate_avatar_prompt',
+]);
 const MAX_HISTORY_MESSAGES = 30;
 const TOOL_RESULT_TRIM_THRESHOLD = 200;
 const KEEP_RECENT = 15;          // messages kept when summarizing history
@@ -313,19 +324,22 @@ async function _agentLoop(userText, session, signal, callbacks) {
     // (or the choices were invalid), drop the choices and let the model see
     // the results and offer again.
     if (choiceCall) {
-      if (pendingChoices && !anyToolError) {
+      const onlyWrites = runCalls.every(c => WRITE_TOOLS.has(c.name));
+      if (pendingChoices && !anyToolError && onlyWrites) {
         offeredChoices = pendingChoices;
         break;
       }
       const note = choiceError
-        || 'Not shown to the user: a tool above failed. Fix or explain it, then offer choices again (ccs_offer_choices as the last tool_call of your reply).';
+        || (anyToolError
+          ? 'Not shown to the user: a tool above failed. Fix or explain it, then offer choices again (ccs_offer_choices as the last tool_call of your reply).'
+          : 'Not shown to the user yet: the results above are new to you. Use them, then offer choices (ccs_offer_choices as the last tool_call of your reply).');
       messages[messages.length - 1].content += `\n\n[Tool: ${CHOICES_TOOL}]\n${note}`;
       finalResponseText = ''; // the prose was written before the failure was known
     }
   }
 
   // Clean final response
-  let cleanResponse = stripChoicesMarker(stripToolCallBlocks(finalResponseText)).trim();
+  let cleanResponse = stripStudioNote(stripChoicesMarker(stripToolCallBlocks(finalResponseText))).trim();
   // Choices with no prose: show the question as the message text.
   if (!cleanResponse && offeredChoices) {
     cleanResponse = offeredChoices.question || 'Pick one:';
@@ -379,8 +393,10 @@ async function _agentLoop(userText, session, signal, callbacks) {
  */
 function _historyContent(msg) {
   if (msg.role === 'user' || !msg.meta?.choices?.options?.length) return msg.content;
-  const prose = stripChoicesMarker(String(msg.content || '')).trim();
-  return `${prose}\n\n${choicesToToolCall(msg.meta.choices)}`;
+  let prose = stripStudioNote(stripChoicesMarker(String(msg.content || '')));
+  // Options detected from a prose list: cut the list, the tool call carries it
+  if (msg.meta.choices.source === 'list') prose = removeListLines(prose, msg.meta.choices);
+  return `${prose.trim()}\n\n${choicesToToolCall(msg.meta.choices)}`;
 }
 
 /** The per-turn choices reminder, added to the latest user turn (not stored). */

@@ -88,14 +88,17 @@ for can be as thorough as needed; drafts go through the tools as usual.
   Keep offering choices on EVERY turn that needs input, in every phase, not just at the start.
 - Keep moving: settle 2-3 topics per turn, record decisions with your tools as you go, and start drafting
   fields as soon as the core is clear — open details can be refined on the draft.
-- ccs_offer_choices is always the LAST tool_call of your reply. It may follow other tool calls (brief, pillars,
-  drafts) in the same reply; if one of them fails, the buttons are dropped and you see the error to fix first.
+- ccs_offer_choices is always the LAST tool_call of your reply. It may follow WRITE tool calls (brief, pillars,
+  drafts, lore entries) in the same reply; if one of them fails, the buttons are dropped and you see the error.
+  Never put it in the same reply as READ or AUDIT tools (ccs_read_*, ccs_audit_card, ccs_semantic_search,
+  lore graph/connections): you need their results first, so offer choices in the next reply.
 - allow_multiple=true only when several answers make sense together (traits, themes, hooks).
 - If nothing needs deciding (e.g. you just staged drafts), say what is ready and offer next steps as choices.`;
 
 export const CHOICES_TOOL_DEF = `
 ccs_offer_choices — End your turn with ONE question and clickable answer buttons (UI only; ends the turn).
-  Always the last tool_call of your reply. Use it whenever you need the user's input — never ask in prose only.
+  Always the last tool_call of your reply; never in the same reply as read/audit tools (wait for their results).
+  Use it whenever you need the user's input — never ask in prose only.
   Parameters:
     question: string — the single question
     options: array of { label, reply } — 3-5 concrete options + 1 "surprise me" option
@@ -404,7 +407,7 @@ Psychological Profile (offer proactively for complex characters):
   Core Motivation | Primary Fear | Hidden Desire | Key Emotional Triggers (2–3)
   Central Contradiction | The Wound | Stress Behavior | Social Mask vs. True Self
 
-After generating, ask which insights to fold into which specific fields.
+After generating, offer via ccs_offer_choices which insights to fold into which fields (allow_multiple: true).
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 POPULARITY FACTORS

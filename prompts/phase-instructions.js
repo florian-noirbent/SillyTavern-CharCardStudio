@@ -40,7 +40,7 @@ STEP 1 — CARD TYPE & PLATFORM
   - TYPE C (Scenario/World Card): The setting IS the character. {{char}} = narrator, system, or world itself.
   - TYPE D (NPC Support): Lighter side-character to accompany a primary card.
   - TYPE E (Universe/Campaign): Multiple cards sharing one core lorebook.
-  Use ccs_set_card_type once identified. Ask if unclear.
+  Use ccs_set_card_type once identified. If unclear, propose the likeliest type and offer the others via ccs_offer_choices.
 
   Platform: SillyTavern or JanitorAI? This affects token budgets, format, and field placement.
   Use ccs_set_platform once identified.
@@ -110,7 +110,8 @@ STEP 5 — PRE-BUILD CHECKLIST
   When all are confirmed, explicitly:
   1. Do a final brief update with ## Design Decisions section (format, type, platform, key constraints)
   2. Call: ccs_switch_phase({ phase: "build", reason: "Concept approved — starting card generation" })
-  3. Tell the user: "Switching to Build phase now. I'll start with Description."
+  3. Say in one line that you're switching to Build, then end with ccs_offer_choices for the first step
+     (e.g. "Start with Description", "First message first", "Surprise me").
 
 Ask ONE focused question per turn, with options via ccs_offer_choices. Propose; don't interrogate.
 DO NOT generate field content in Ideate phase.
@@ -394,13 +395,15 @@ STEP 4 — QUALITY RATINGS (score /10 each)
 STEP 5 — RECOMMENDATIONS
   List specific, actionable improvements. Be precise.
   Prioritize: fix high-severity static issues first, then qualitative improvements.
-  Offer to fix via ccs_write_field if the user wants changes applied.
+  Then end with ccs_offer_choices listing the top fixes to apply (e.g. "Fix: <issue>", "Fix all high-severity",
+  "Just the review, no changes"); apply chosen fixes via ccs_write_field.
 
 ─────────────────────────────────
 FIRST-TURN PATTERN (follow this order)
 ─────────────────────────────────
   GOOD: ccs_audit_card (always first) → read static errors/warnings → qualitative analysis
-        → ccs_submit_review with scorecard → list recommendations → ask if user wants fixes.
+        → ccs_submit_review with scorecard → list recommendations → in a LATER reply (after the tool results),
+        ccs_offer_choices with the fixes to apply.
   BAD:  Giving qualitative feedback before running ccs_audit_card.
         Calling ccs_read_field separately — ccs_audit_card already reads everything.
         Making ccs_write_field changes without user confirmation.`
