@@ -2029,9 +2029,14 @@ html {
     display: none;
   }
 
-  /* Show mobile tabs */
+  /* Show mobile tabs (kept clear of the iOS home indicator) */
   .ccs-mobile-tabs {
     display: flex;
+    height: calc(var(--ccs-mobile-tabs-h) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .ccs-messages {
+    overscroll-behavior: contain;
   }
 
   /* When a right panel tab is active on mobile, show right panel and hide chat */
@@ -2046,10 +2051,11 @@ html {
     min-height: 0;
     overflow: hidden;
   }
-  .ccs-app.ccs-mobile .ccs-tab-content {
+  .ccs-tab-content {
     min-height: 0;
   }
-  .ccs-app.ccs-mobile .ccs-tab-panel {
+  .ccs-tab-panel {
+    overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
     touch-action: pan-y;
